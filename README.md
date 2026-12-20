@@ -15,6 +15,7 @@ Autodarts headless build (`linux-armv7l`), three USB webcams, and nothing change
 | Autodarts web UI / API on port 3180, systemd service | ✅ |
 | Full setup from a fresh stick (option A, 5 GHz Wi-Fi): sign-in, calibration, detection running | ✅ 3 x 30 fps; about 60 % CPU while waiting for darts |
 | Dart detection on the Link's single 1 GHz core | ✅ 27 of 27 darts in 9 turns, all scored correctly and shown quickly; every takeout recognised; cameras steady at 30 fps; Autodarts at about 70 % CPU while playing (max 82 %), 70 MB RAM in use |
+| Debian 12 (bookworm) image instead of bullseye | ❓ not tried on a Link; its kernel builds with webcams and the 5 GHz patch (step 3) |
 
 Having an AI coding agent do the setup? Point it at [AGENTS.md](AGENTS.md): the order of the work, what you have to
 do by hand, safety rules and checks.
@@ -82,7 +83,8 @@ Credits: [steamlink-debian](https://github.com/djmuted/steamlink-debian), which 
    ```
    sha256  487de82e22d583b212bb8fd5215bc89671eb22ec43f16ff78c86806f4cc60b5b  steamlink-debian-bullseye-5.10.228.img.xz
    ```
-   A bookworm / 6.1.115 image is also published. It hasn't been tested with Autodarts.
+   A Debian 12 (bookworm) image is also published. It hasn't been tried on a Link yet; see
+   [Bookworm instead of bullseye](#bookworm-instead-of-bullseye-not-yet-tried-on-a-link) below.
 2. Flash it to the stick with balenaEtcher, or with `dd`:
    ```sh
    xz -dc steamlink-debian-bullseye-5.10.228.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
@@ -211,6 +213,36 @@ and one of its start-up commands fails, so keep Debian's.
 
 Ethernet is recommended for a dart board, because three camera streams already put a heavy load on the Link's
 USB 2.0 bus.
+
+### Bookworm instead of bullseye (not yet tried on a Link)
+
+The same steamlink-debian release also has a Debian 12 image with kernel 6.1.115:
+```
+sha256  dc1db455557578d0d4cd175fe0cd4a3ad53217d9bc9b53d948184972dcba5aeb  steamlink-debian-bookworm-6.1.115.img.xz
+```
+In the long run it's probably the better base: Debian 12 still gets security updates (long-term support until about
+mid-2028), while Debian 11 no longer does. Everything in this guide was tested on bullseye, though.
+
+**Checked without a Link:**
+- **Kernel:** its config has no webcam support either. The build script builds it with `-e KERNEL_VERSION=6.1.115`
+  (step 4) in about 2 minutes. The result, `6.1.115-steam-uvc`, has the webcam modules (6.1 adds `v4l2-async` and
+  `v4l2-fwnode`), and the 5 GHz patch applies cleanly.
+- **Image:** it has the same boot script and the same network setup (`eth0` in `/etc/network/interfaces` plus the
+  `dhcpcd` service). It also uses the same Debian copy of the regulatory database and lacks the same packages
+  (`curl`, `wpasupplicant`, `iw`, `usbutils`, `v4l-utils`). glibc 2.36 is newer than the 2.28 Autodarts needs.
+
+**Differences when you follow this guide with it:**
+- **Step 3:** skip the `archive.debian.org` switch, because the normal servers still work. Apply the DNS fix anyway:
+  it's the same setup, so expect the same problem, and `cat /etc/resolv.conf` after a reboot tells you.
+- **Step 4:** only option A works (the option B symbol list is for 5.10). Build with `-e KERNEL_VERSION=6.1.115`, and
+  in every command replace `5.10.228-steam-uvc` with `6.1.115-steam-uvc`, including the 5 GHz `mkinitramfs` line.
+  The image's `/lib` is a symlink to `/usr/lib`, which is why the install command uses `--keep-directory-symlink`.
+
+**Unknown until someone runs it:**
+- whether the DNS problem really shows up
+- Wi-Fi and 5 GHz under 6.1
+- camera stability
+- how much CPU and memory Autodarts needs on 6.1, compared with the numbers in the status table
 
 ---
 
