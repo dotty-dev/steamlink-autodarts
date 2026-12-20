@@ -100,22 +100,34 @@ Credits: [steamlink-debian](https://github.com/djmuted/steamlink-debian), which 
 ### Wi-Fi (optional)
 
 The Link's Wi-Fi uses the Marvell `mwifiex_sdio` driver. The image already includes its firmware, from the
-`firmware-libertas` package. Add the interface to `/etc/network/interfaces`:
+`firmware-libertas` package. Do this while the Link is still on the cable; it needs `wpasupplicant` and `iw`
+from the `apt-get install` line above.
 
-```
-allow-hotplug mlan0
-iface mlan0 inet dhcp
-    wpa-ssid "<your SSID>"
-    wpa-psk  "<your Wi-Fi password>"
-```
-
-If `mlan0` doesn't appear (`ip link`), load the driver and have it load at every boot:
+If `mlan0` doesn't show up in `ip link`, load the driver and have it load at every boot:
 
 ```sh
 sudo modprobe mwifiex_sdio
 echo mwifiex_sdio | sudo tee /etc/modules-load.d/mwifiex.conf
+sudo ip link set mlan0 up
 sudo iw dev mlan0 scan | grep SSID       # check it sees your network
 ```
+
+Then add the interface to `/etc/network/interfaces` (fill in your network name and password first) and bring it up:
+
+```sh
+sudo tee -a /etc/network/interfaces >/dev/null <<'EOF'
+
+allow-hotplug mlan0
+iface mlan0 inet dhcp
+    wpa-ssid "YourNetworkName"
+    wpa-psk  "YourWiFiPassword"
+EOF
+sudo chmod 600 /etc/network/interfaces   # it now holds your Wi-Fi password
+sudo ifup mlan0
+ip addr show mlan0                       # should show an inet address
+```
+
+Over Wi-Fi the Link gets a different IP address than over the cable.
 
 Ethernet is recommended for a dart board, because three camera streams already put a heavy load on the Link's
 USB 2.0 bus.
