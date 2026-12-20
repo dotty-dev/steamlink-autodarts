@@ -10,7 +10,8 @@ Autodarts headless build (`linux-armv7l`), three USB webcams, and nothing change
 | Debian base system (step 3) | ✅ runs on the Link |
 | Webcams via **option B** (extra modules on the stock kernel, step 4) | ✅ 3 cameras at 1600x1200, 30 fps each |
 | Webcams via **option A** (rebuilt kernel, step 4, recommended) | ✅ boots; 3 cameras found and picked by Autodarts automatically |
-| Wi-Fi | ⚠️ 2.4 GHz only (see step 3) |
+| Wi-Fi 2.4 GHz | ✅ works with the image as is |
+| Wi-Fi 5 GHz (option A kernel + `force_5ghz`, step 3) | ✅ connects, 300 Mbit/s link; cold boot without a cable tested |
 | Autodarts web UI / API on port 3180, systemd service | ✅ |
 | Dart detection speed on the Link's single 1 GHz core | ❓ not measured yet |
 
@@ -144,10 +145,56 @@ ip addr show mlan0                       # should show an inet address
 
 Over Wi-Fi the Link gets a different IP address than over the cable.
 
-**Only 2.4 GHz works.** Under Debian the chip's firmware reports 2.4 GHz only (802.11b/g/n), so 5 GHz networks
-never show up in a scan. Loading the Link's own calibration file from Valve's factory partition, or Valve's own
-build of the firmware, didn't change that. Valve's system does use 5 GHz, so it may be possible; if you find out how,
-please report it.
+#### 5 GHz
+
+Out of the box only 2.4 GHz networks show up. The Link's radio does 5 GHz (Valve's own system uses it), but the
+chip's firmware leaves 5 GHz out of the capability list it reports, and the open-source driver believes it. The
+option A kernel (step 4) carries a small driver patch, [`kernel/mwifiex-force-5ghz.patch`](kernel/mwifiex-force-5ghz.patch),
+that adds the band anyway when you set `force_5ghz=1`. After installing that kernel:
+
+```sh
+# your two-letter country code instead of DE, so 5 GHz follows your local rules
+echo 'options mwifiex force_5ghz=1 reg_alpha2=DE' | sudo tee /etc/modprobe.d/mwifiex-5ghz.conf
+# Debian's copy of the regulatory database is signed with a key this kernel doesn't accept ("regulatory.db is
+# malformed" in dmesg), which locks 5 GHz to restrictive worldwide rules; the upstream copy is accepted
+sudo update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream
+sudo mkinitramfs -o /boot/initramfs-linux-steam.img 5.10.228-steam-uvc   # the initramfs carries a copy too
+sync     # then power-cycle
+```
+
+Check after the reboot:
+
+```sh
+sudo dmesg | grep force_5ghz         # "force_5ghz: enabling 5 GHz"
+sudo iw reg get | head -2            # your country, not "country 00"
+sudo iw list | grep 'Band '          # Band 1 and Band 2
+sudo iw dev mlan0 link               # once connected: freq 5xxx
+```
+
+On the tested Link it connected on channel 116 (DFS) with a 300 Mbit/s link (802.11n, 40 MHz).
+
+Two more details, neither needed for 5 GHz:
+
+- **Calibration data.** Valve's system loads a per-unit calibration file from the Link's factory partition. The
+  tested Link also had it, copied by the boot script. Whether it makes a difference is unknown. To do the same,
+  add this to `steamlink/factory_test/run.sh` on the stick, before `sync` (it only reads Valve's partition):
+  ```sh
+  mkdir -p /mnt/disk/boot/factory_setting
+  for f in WlanCalData.conf WIFI_MAC_ADDR txpwrlimit_cfg.bin; do
+  	[ -f /mnt/factory_setting/$f ] && cp /mnt/factory_setting/$f /mnt/disk/boot/factory_setting/
+  done
+  ```
+  and on Debian:
+  ```sh
+  sudo ln -sf /boot/factory_setting/WlanCalData.conf /lib/firmware/mrvl/WlanCalData.conf
+  echo 'options mwifiex cal_data_cfg=mrvl/WlanCalData.conf' | sudo tee /etc/modprobe.d/mwifiex-cal.conf
+  ```
+- **MAC address.** Under this driver every Link's Wi-Fi uses `00:50:43:02:fe:01`. That only matters with two
+  Links on one network. The Link's real Wi-Fi MAC is in `/boot/factory_setting/WIFI_MAC_ADDR` if you copied it
+  above; add `hwaddress ether 02:11:22:33:44:55` (your value, with colons) to the `iface mlan0` block.
+
+Valve's own firmware build (`sd8897_uapsta.bin` from their SDK) was also tried. It reports the same capabilities
+and one of its start-up commands fails, so keep Debian's.
 
 Ethernet is recommended for a dart board, because three camera streams already put a heavy load on the Link's
 USB 2.0 bus.
@@ -165,13 +212,14 @@ used option B. Option A is the one recommended for new setups.
 
 [`kernel/build-steamlink-debian-uvc.sh`](kernel/build-steamlink-debian-uvc.sh) rebuilds the image's kernel with
 the **same version, same config and same compiler** (Valve's SDK toolchain, gcc 9.2.0) as steamlink-debian's
-own CI. The only change is the media options. Its steps:
+own CI. The changes are the media options and one small Wi-Fi driver patch (an option that stays off unless you
+set it; see 5 GHz in step 3). Its steps:
 
 1. Download `linux-5.10.228.tar.xz` from kernel.org and check it against kernel.org's sha256 list.
 2. Download the image's kernel config from steamlink-debian (pinned to the commit of the `09-11-2024` release).
 3. Sparse-clone only the `toolchain/` folder of [Valve's steamlink-sdk](https://github.com/ValveSoftware/steamlink-sdk)
    (about 300 MB instead of 3 GB).
-4. Turn on media + UVC and build `zImage`, the device tree and the modules, with release name `5.10.228-steam-uvc`.
+4. Apply `kernel/mwifiex-force-5ghz.patch`, turn on media + UVC and build `zImage`, the device tree and the modules, with release name `5.10.228-steam-uvc`.
 5. Pack everything into `steamlink-kernel-5.10.228-steam-uvc.tar.gz`.
 
 #### Build (on a Linux PC)

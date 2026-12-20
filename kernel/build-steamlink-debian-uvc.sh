@@ -3,7 +3,8 @@
 # (V4L2 + uvcvideo), for Autodarts on a Valve Steam Link.
 #
 # Same kernel version, same config and same compiler (Valve's SDK toolchain) as the steamlink-debian release
-# image; the only change is the media options below. Output: one tarball with /boot and /lib/modules to unpack
+# image; the changes are the media options below and mwifiex-force-5ghz.patch (a Wi-Fi driver option that is
+# off unless you set it). Output: one tarball with /boot and /lib/modules to unpack
 # onto the stick.
 #
 # Run it in a Debian bookworm amd64 container, from an empty work directory next to your clone of this repo:
@@ -19,6 +20,7 @@ KERNEL_VERSION=${KERNEL_VERSION:-5.10.228}
 SUFFIX=${SUFFIX:--steam-uvc}       # kernel release becomes e.g. 5.10.228-steam-uvc (the image's own is -steam)
 PROJECT_COMMIT=216b58b6e9bb4ba20a9648d1ef089d7b6dbb58df   # steamlink-debian, release 09-11-2024
 W=$(pwd)
+HERE=$(cd "$(dirname "$0")" && pwd)
 
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
@@ -44,6 +46,11 @@ export PATH=$W/sdk/toolchain/bin:$PATH LD_LIBRARY_PATH=$W/sdk/toolchain/lib
 
 # 4. Configure: the release config, plus media + UVC
 rm -rf "linux-$KERNEL_VERSION" out; tar xf "$T"; cd "linux-$KERNEL_VERSION"
+if git apply --check "$HERE/mwifiex-force-5ghz.patch" 2>/dev/null; then
+	git apply "$HERE/mwifiex-force-5ghz.patch"
+else
+	echo "note: mwifiex-force-5ghz.patch does not apply to $KERNEL_VERSION; building without it"
+fi
 cp ../steamlink-debian.config .config
 make -s olddefconfig
 cmp -s ../steamlink-debian.config .config || echo "note: the release config changed under olddefconfig"
@@ -78,4 +85,5 @@ tar czf "steamlink-kernel-$REL.tar.gz" --owner=0 --group=0 -C out boot lib
 echo "== built $REL"
 modinfo -F vermagic "$(find out/lib/modules -name uvcvideo.ko)"
 find out/lib/modules -path '*drivers/media*' -name '*.ko' -printf '%f\n' | sort | tr '\n' ' '; echo
+modinfo -F parm "$(find out/lib/modules -name mwifiex.ko)" | grep force_5ghz || true
 ls -la "steamlink-kernel-$REL.tar.gz"; sha256sum "steamlink-kernel-$REL.tar.gz"

@@ -1,0 +1,36 @@
+mwifiex: add force_5ghz module option
+
+On the Valve Steam Link the 88W8897 firmware leaves the 5 GHz (11a) bit out of
+fw_cap_info, so mwifiex never registers the 5 GHz band, although the radio
+works on 5 GHz. force_5ghz=1 adds the band anyway. Default off: no change
+unless the option is set.
+
+--- a/drivers/net/wireless/marvell/mwifiex/cmdevt.c	2026-12-20 21:25:33.648425854 +0100
++++ b/drivers/net/wireless/marvell/mwifiex/cmdevt.c	2026-12-20 21:25:33.650307414 +0100
+@@ -26,6 +26,10 @@
+ #include "wmm.h"
+ #include "11n.h"
+ 
++static bool force_5ghz;
++module_param(force_5ghz, bool, 0444);
++MODULE_PARM_DESC(force_5ghz, "enable 5 GHz even if the firmware does not report it");
++
+ static void mwifiex_cancel_pending_ioctl(struct mwifiex_adapter *adapter);
+ 
+ /*
+@@ -1506,6 +1510,15 @@
+ 	else
+ 		adapter->fw_bands = BAND_B;
+ 
++	/* Steam Link: the firmware leaves out the 5 GHz bit although the
++	 * hardware supports 5 GHz under Valve's own driver. */
++	if (force_5ghz && !(adapter->fw_bands & BAND_A)) {
++		mwifiex_dbg(adapter, MSG,
++			    "force_5ghz: enabling 5 GHz (fw_cap_info %#x)\n",
++			    adapter->fw_cap_info);
++		adapter->fw_bands |= BAND_A;
++	}
++
+ 	adapter->config_bands = adapter->fw_bands;
+ 
+ 	if (adapter->fw_bands & BAND_A) {
