@@ -18,6 +18,9 @@ Autodarts headless build (`linux-armv7l`), three USB webcams, and nothing change
 
 Please report your results, especially from other cameras and other Steam Link units.
 
+Having an AI coding agent do the setup? Point it at [AGENTS.md](AGENTS.md): the order of the work, what you have to
+do by hand, safety rules and checks.
+
 ---
 
 ## 1. How it works
@@ -298,7 +301,7 @@ sudo cp $S/boot.stock/zImage $S/boot.stock/initramfs-linux-steam.img $S/boot.sto
 sync
 ```
 
-### Option B: modules for the unchanged kernel (what the tested Link uses)
+### Option B: modules for the unchanged kernel (what the first tested Link used)
 
 This keeps the image's own kernel and adds the webcam stack as out-of-tree modules under
 `/lib/modules/5.10.228-steam/extra/`. A line `uvcvideo` in a file under `/etc/modules-load.d/` loads it at boot.
