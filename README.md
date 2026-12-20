@@ -14,9 +14,9 @@ Autodarts headless build (`linux-armv7l`), three USB webcams, and nothing change
 | Wi-Fi 5 GHz (option A kernel + `force_5ghz`, step 3) | ✅ connects, 300 Mbit/s link; cold boot without a cable tested |
 | Autodarts web UI / API on port 3180, systemd service | ✅ |
 | Full setup from a fresh stick (option A, 5 GHz Wi-Fi): sign-in, calibration, detection running | ✅ 3 x 30 fps; about 60 % CPU while waiting for darts |
-| Dart detection speed on the Link's single 1 GHz core | ❓ not measured yet |
+| Dart detection on the Link's single 1 GHz core | ✅ 27 of 27 darts in 9 turns, all scored correctly and shown quickly; every takeout recognised; cameras steady at 30 fps; Autodarts at about 70 % CPU while playing (max 82 %), 70 MB RAM in use |
 
-Please report your results, especially for option A and for detection speed.
+Please report your results, especially from other cameras and other Steam Link units.
 
 ---
 
