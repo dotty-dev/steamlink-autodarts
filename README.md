@@ -92,6 +92,12 @@ Credits: [steamlink-debian](https://github.com/djmuted/steamlink-debian), which 
    echo '127.0.0.1 steamlink' | sudo tee -a /etc/hosts
    sudo parted /dev/sda resizepart 1 100%            # answer "Yes"
    sudo resize2fs /dev/sda1
+   # Debian 11 is end of life (Aug 2026); its packages now live on archive.debian.org
+   sudo tee /etc/apt/sources.list >/dev/null <<'EOF'
+   deb http://archive.debian.org/debian bullseye main non-free
+   deb http://archive.debian.org/debian-security bullseye-security main non-free
+   deb http://archive.debian.org/debian bullseye-updates main non-free
+   EOF
    sudo apt-get update
    sudo apt-get install -y curl usbutils v4l-utils wpasupplicant iw
    ```
