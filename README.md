@@ -120,6 +120,17 @@ The Link's Wi-Fi uses the Marvell `mwifiex_sdio` driver. The image already inclu
 `firmware-libertas` package. Do this while the Link is still on the cable; it needs `wpasupplicant` and `iw`
 from the `apt-get install` line above.
 
+The quickest way is [`scripts/wifi-setup`](scripts/wifi-setup). It loads the driver (and makes it load at every
+boot), lists the networks in range with their band, asks for the name and password, writes the config and
+connects:
+
+```sh
+curl -fsSLO https://raw.githubusercontent.com/dotty-dev/steamlink-autodarts/main/scripts/wifi-setup
+sh wifi-setup
+```
+
+Run it again to switch networks. To do the same by hand:
+
 If `mlan0` doesn't show up in `ip link`, load the driver and have it load at every boot:
 
 ```sh
