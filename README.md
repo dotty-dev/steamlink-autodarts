@@ -499,14 +499,6 @@ On the Link: `sudo journalctl -u autodarts -n 50` and `systemctl status autodart
 - Give the Link's **Ethernet** MAC a fixed address in your router.
 - There's no HDMI output once Debian starts, so a blank TV is normal. Only the network tells you it's up.
 
-### Reachable from the PC but not from a VM
-A NAT'd VM can reach your LAN through its host, but a **VPN inside the VM** usually sends LAN addresses into
-the tunnel. Turn the VPN off, turn on its "allow LAN access" option, or route only the Link around it inside the VM:
-
-```sh
-sudo ip route add <link-ip> via 10.0.2.2    # 10.0.2.2 = usual NAT gateway; otherwise use the "default via" address from `ip route`
-```
-
 ### Board stuck on "starting" / `connected: false`
 Usually the board's credentials are missing or were rejected. Look in the journal for:
 - `The Autodarts server rejected this board (HTTP 401) — the api key is not this board's`
