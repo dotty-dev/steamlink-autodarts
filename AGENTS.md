@@ -48,9 +48,9 @@ it's done.
   `/etc/sudoers.d/`, removed afterwards.
 - **Debian 11 is end of life.** `apt` fails with 404s on `security.debian.org` until `sources.list` points at
   `archive.debian.org` (README step 3).
-- **DNS empties itself after boot** until the `eth0` lines in `/etc/network/interfaces` are commented out (README
-  step 3, *Fix DNS*). Symptom: `/etc/resolv.conf` is 0 bytes, `curl` can't resolve hosts, and Autodarts can't
-  reach its server.
+- **DNS empties itself after boot** on the bullseye image until the `eth0` lines in `/etc/network/interfaces` are
+  commented out (README step 3, *Fix DNS*). Symptom: `/etc/resolv.conf` is 0 bytes, `curl` can't resolve hosts, and
+  Autodarts can't reach its server. The bookworm image doesn't have this problem.
 - **Don't cut off your own connection.** Running `wifi-setup`, `ifdown mlan0` or a Wi-Fi driver reload while you're
   connected over Wi-Fi drops your SSH session. Do Wi-Fi work while the Link is also on Ethernet, and test
   Wi-Fi-only with a power-cycle after the person unplugs the cable.

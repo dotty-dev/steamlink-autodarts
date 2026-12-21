@@ -13,8 +13,8 @@
 #     debian:bookworm bash /s/build-steamlink-debian-uvc.sh
 # (podman works the same). Takes a few minutes on 8+ cores; needs about 3 GB of disk.
 #
-# -e KERNEL_VERSION=6.1.115 selects the kernel of the bookworm image instead of the bullseye one (builds;
-# not yet run on a Link).
+# -e KERNEL_VERSION=6.1.115 selects the kernel of the bookworm image instead of the bullseye one (tested on a
+# Link as well).
 set -euo pipefail
 
 KERNEL_VERSION=${KERNEL_VERSION:-5.10.228}

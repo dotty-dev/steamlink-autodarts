@@ -15,7 +15,7 @@ Autodarts headless build (`linux-armv7l`), three USB webcams, and nothing change
 | Autodarts web UI / API on port 3180, systemd service | ✅ |
 | Full setup from a fresh stick (option A, 5 GHz Wi-Fi): sign-in, calibration, detection running | ✅ 3 x 30 fps; about 60 % CPU while waiting for darts |
 | Dart detection on the Link's single 1 GHz core | ✅ 27 of 27 darts in 9 turns, all scored correctly and shown quickly; every takeout recognised; cameras steady at 30 fps; Autodarts at about 70 % CPU while playing (max 82 %), 70 MB RAM in use |
-| Debian 12 (bookworm) image instead of bullseye | ❓ not tried on a Link; its kernel builds with webcams and the 5 GHz patch (step 3) |
+| Debian 12 (bookworm) image instead of bullseye (option A kernel 6.1.115, 5 GHz Wi-Fi, step 3) | ✅ full setup from a fresh stick; 3 x 30 fps; every dart that stuck was detected (62 in 22 turns); every takeout recognised; Autodarts at about 55 % CPU while playing (max 72 %); no DNS fix needed; cold boot without a cable tested |
 
 Having an AI coding agent do the setup? Point it at [AGENTS.md](AGENTS.md): the order of the work, what you have to
 do by hand, safety rules and checks.
@@ -83,8 +83,8 @@ Credits: [steamlink-debian](https://github.com/djmuted/steamlink-debian), which 
    ```
    sha256  487de82e22d583b212bb8fd5215bc89671eb22ec43f16ff78c86806f4cc60b5b  steamlink-debian-bullseye-5.10.228.img.xz
    ```
-   A Debian 12 (bookworm) image is also published. It hasn't been tried on a Link yet; see
-   [Bookworm instead of bullseye](#bookworm-instead-of-bullseye-not-yet-tried-on-a-link) below.
+   A Debian 12 (bookworm) image is also published, and it works just as well. It still gets security updates; see
+   [Bookworm instead of bullseye](#bookworm-instead-of-bullseye) below.
 2. Flash it to the stick with balenaEtcher, or with `dd`:
    ```sh
    xz -dc steamlink-debian-bullseye-5.10.228.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
@@ -214,35 +214,43 @@ and one of its start-up commands fails, so keep Debian's.
 Ethernet is recommended for a dart board, because three camera streams already put a heavy load on the Link's
 USB 2.0 bus.
 
-### Bookworm instead of bullseye (not yet tried on a Link)
+### Bookworm instead of bullseye
 
 The same steamlink-debian release also has a Debian 12 image with kernel 6.1.115:
 ```
 sha256  dc1db455557578d0d4cd175fe0cd4a3ad53217d9bc9b53d948184972dcba5aeb  steamlink-debian-bookworm-6.1.115.img.xz
 ```
-In the long run it's probably the better base: Debian 12 still gets security updates (long-term support until about
-mid-2028), while Debian 11 no longer does. Everything in this guide was tested on bullseye, though.
-
-**Checked without a Link:**
-- **Kernel:** its config has no webcam support either. The build script builds it with `-e KERNEL_VERSION=6.1.115`
-  (step 4) in about 2 minutes. The result, `6.1.115-steam-uvc`, has the webcam modules (6.1 adds `v4l2-async` and
-  `v4l2-fwnode`), and the 5 GHz patch applies cleanly.
-- **Image:** it has the same boot script and the same network setup (`eth0` in `/etc/network/interfaces` plus the
-  `dhcpcd` service). It also uses the same Debian copy of the regulatory database and lacks the same packages
-  (`curl`, `wpasupplicant`, `iw`, `usbutils`, `v4l-utils`). glibc 2.36 is newer than the 2.28 Autodarts needs.
+In the long run it's the better base: Debian 12 still gets security updates (long-term support until about mid-2028),
+while Debian 11 no longer does. It was tested on a Link with a full setup from a fresh stick: option A kernel, 5 GHz
+Wi-Fi, sign-in, calibration and play (see the status table).
 
 **Differences when you follow this guide with it:**
-- **Step 3:** skip the `archive.debian.org` switch, because the normal servers still work. Apply the DNS fix anyway:
-  it's the same setup, so expect the same problem, and `cat /etc/resolv.conf` after a reboot tells you.
+- **Step 3:** skip the `archive.debian.org` switch, because the normal servers still work. **The DNS fix isn't
+  needed:** on bookworm, ifupdown hands `eth0` to the running `dhcpcd` instead of starting a second DHCP client, and
+  `/etc/resolv.conf` stayed intact across reboots and when the cable was pulled. Applying the fix anyway does no harm.
+- **Wi-Fi:** the driver loads by itself (`mlan0` is there at boot), so the `modprobe` / `modules-load.d` lines aren't
+  needed. The 5 GHz steps work unchanged (upstream regulatory database, `force_5ghz=1`), apart from the kernel
+  version in the `mkinitramfs` line.
 - **Step 4:** only option A works (the option B symbol list is for 5.10). Build with `-e KERNEL_VERSION=6.1.115`, and
   in every command replace `5.10.228-steam-uvc` with `6.1.115-steam-uvc`, including the 5 GHz `mkinitramfs` line.
   The image's `/lib` is a symlink to `/usr/lib`, which is why the install command uses `--keep-directory-symlink`.
+  The result has the webcam modules (6.1 adds `v4l2-async` and `v4l2-fwnode`) and the 5 GHz patch.
 
-**Unknown until someone runs it:**
-- whether the DNS problem really shows up
-- Wi-Fi and 5 GHz under 6.1
-- camera stability
-- how much CPU and memory Autodarts needs on 6.1, compared with the numbers in the status table
+**Measured on the Link** (Autodarts 3.0.2, 3 x 1600x1200 at 30 fps, 5 GHz Wi-Fi only, about 6 minutes of play,
+sampled once per second):
+
+| | Bookworm 6.1.115-steam-uvc |
+|---|---|
+| Cameras | 30 fps each, never below 25 fps; one camera stall when detection first started, none while playing or after a reboot |
+| Detection | 62 of 62 darts that stuck, in 22 turns; every takeout recognised (2 bounce-outs aren't counted as a miss, as with any camera setup) |
+| Autodarts CPU | about 55 % while playing, max 72 % |
+| Kernel USB work (`kworker`) | about 13 % |
+| Memory | about 90 MB in use of 498 MB |
+| Calibration | about 2 s per camera on the first fit; restored from the previous fit after a reboot |
+| Cold boot on Wi-Fi only | detecting about 50 s after power-on |
+
+That is at least as good as bullseye. The sampling itself costs some CPU on the single core, so read small
+differences as noise.
 
 ---
 
