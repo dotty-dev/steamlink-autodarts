@@ -7,15 +7,12 @@ Autodarts headless build (`linux-armv7l`), three USB webcams, and nothing change
 
 | | Status |
 |---|---|
-| Debian base system (step 3) | ✅ runs on the Link |
-| Webcams via **option B** (extra modules on the stock kernel, step 4) | ✅ 3 cameras at 1600x1200, 30 fps each |
-| Webcams via **option A** (rebuilt kernel, step 4, recommended) | ✅ boots; 3 cameras found and picked by Autodarts automatically |
+| **Debian 12 (bookworm), recommended:** full setup from a fresh stick with the option A kernel (step 4) and 5 GHz Wi-Fi; sign-in, calibration, play | ✅ 3 x 30 fps; every dart that stuck was detected (62 in 22 turns); every takeout recognised; Autodarts at about 55 % CPU while playing (max 72 %); cold boot on Wi-Fi only tested |
+| Debian 11 (bullseye): the same full setup | ✅ 27 of 27 darts in 9 turns, all scored correctly; every takeout recognised; 3 x 30 fps; Autodarts at about 70 % CPU while playing (max 82 %) |
+| Webcams via **option B** (extra modules on the stock kernel, step 4; bullseye only) | ✅ 3 cameras at 1600x1200, 30 fps each |
 | Wi-Fi 2.4 GHz | ✅ works with the image as is |
-| Wi-Fi 5 GHz (option A kernel + `force_5ghz`, step 3) | ✅ connects, 300 Mbit/s link; cold boot without a cable tested |
+| Wi-Fi 5 GHz (option A kernel + `force_5ghz`, step 3) | ✅ connects, 300 Mbit/s link, on both images; cold boot without a cable tested |
 | Autodarts web UI / API on port 3180, systemd service | ✅ |
-| Full setup from a fresh stick (option A, 5 GHz Wi-Fi): sign-in, calibration, detection running | ✅ 3 x 30 fps; about 60 % CPU while waiting for darts |
-| Dart detection on the Link's single 1 GHz core | ✅ 27 of 27 darts in 9 turns, all scored correctly and shown quickly; every takeout recognised; cameras steady at 30 fps; Autodarts at about 70 % CPU while playing (max 82 %), 70 MB RAM in use |
-| Debian 12 (bookworm) image instead of bullseye (option A kernel 6.1.115, 5 GHz Wi-Fi, step 3) | ✅ full setup from a fresh stick; 3 x 30 fps; every dart that stuck was detected (62 in 22 turns); every takeout recognised; Autodarts at about 55 % CPU while playing (max 72 %); no DNS fix needed; cold boot without a cable tested |
 
 Having an AI coding agent do the setup? Point it at [AGENTS.md](AGENTS.md): the order of the work, what you have to
 do by hand, safety rules and checks.
@@ -77,17 +74,17 @@ Credits: [steamlink-debian](https://github.com/djmuted/steamlink-debian), which 
 
 ## 3. Base system: steamlink-debian
 
-1. Download **`steamlink-debian-bullseye-5.10.228.img.xz`** from the steamlink-debian
+1. Download **`steamlink-debian-bookworm-6.1.115.img.xz`** from the steamlink-debian
    [releases](https://github.com/djmuted/steamlink-debian/releases) (release `09-11-2024`).
-   That is the Debian 11 build with kernel 5.10.228, the combination tested here.
+   That is the Debian 12 build with kernel 6.1.115. Debian 12 gets security updates until about mid-2028.
    ```
-   sha256  487de82e22d583b212bb8fd5215bc89671eb22ec43f16ff78c86806f4cc60b5b  steamlink-debian-bullseye-5.10.228.img.xz
+   sha256  dc1db455557578d0d4cd175fe0cd4a3ad53217d9bc9b53d948184972dcba5aeb  steamlink-debian-bookworm-6.1.115.img.xz
    ```
-   A Debian 12 (bookworm) image is also published, and it works just as well. It still gets security updates; see
-   [Bookworm instead of bullseye](#bookworm-instead-of-bullseye) below.
+   The same release also has a Debian 11 (bullseye) image, which this guide was first written for. It works too, but
+   Debian 11 is end of life; see [Bullseye instead of bookworm](#bullseye-instead-of-bookworm) below.
 2. Flash it to the stick with balenaEtcher, or with `dd`:
    ```sh
-   xz -dc steamlink-debian-bullseye-5.10.228.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
+   xz -dc steamlink-debian-bookworm-6.1.115.img.xz | sudo dd of=/dev/sdX bs=4M status=progress conv=fsync
    ```
 3. Plug the stick into the Link, connect Ethernet, and power on. After a minute or two the Link appears in your
    router's DHCP list. Log in over SSH with user `debian`, password `steamlink`.
@@ -98,24 +95,10 @@ Credits: [steamlink-debian](https://github.com/djmuted/steamlink-debian), which 
    echo '127.0.0.1 steamlink' | sudo tee -a /etc/hosts
    sudo parted /dev/sda resizepart 1 100%            # answer "Yes"
    sudo resize2fs /dev/sda1
-   # Debian 11 is end of life (Aug 2026); its packages now live on archive.debian.org
-   sudo tee /etc/apt/sources.list >/dev/null <<'EOF'
-   deb http://archive.debian.org/debian bullseye main non-free
-   deb http://archive.debian.org/debian-security bullseye-security main non-free
-   deb http://archive.debian.org/debian bullseye-updates main non-free
-   EOF
    sudo apt-get update
    sudo apt-get install -y curl usbutils v4l-utils wpasupplicant iw
    ```
    From your PC, copy your SSH key across with `ssh-copy-id debian@<link-ip>`.
-5. Fix DNS. The image starts two DHCP clients for `eth0`: one from `/etc/network/interfaces`, and the `dhcpcd`
-   service, which already handles every interface. The extra one empties `/etc/resolv.conf` a minute or two after
-   boot, and then nothing that needs a hostname works (`apt`, Autodarts' server connection). Leave `eth0` to the
-   `dhcpcd` service:
-   ```sh
-   sudo sed -i -E 's/^(allow-hotplug eth0|auto eth0|iface eth0 inet dhcp)$/#\1/' /etc/network/interfaces
-   ```
-   It takes effect at the next boot; `cat /etc/resolv.conf` should then say "Generated by dhcpcd" and list your router.
 
 ### Wi-Fi (optional)
 
@@ -134,7 +117,8 @@ sh wifi-setup
 
 Run it again to switch networks. To do the same by hand:
 
-If `mlan0` doesn't show up in `ip link`, load the driver and have it load at every boot:
+On bookworm the driver loads by itself and `mlan0` is already there. If it doesn't show up in `ip link`, load the
+driver and have it load at every boot:
 
 ```sh
 sudo modprobe mwifiex_sdio
@@ -173,7 +157,7 @@ echo 'options mwifiex force_5ghz=1 reg_alpha2=DE' | sudo tee /etc/modprobe.d/mwi
 # Debian's copy of the regulatory database is signed with a key this kernel doesn't accept ("regulatory.db is
 # malformed" in dmesg), which locks 5 GHz to restrictive worldwide rules; the upstream copy is accepted
 sudo update-alternatives --set regulatory.db /lib/firmware/regulatory.db-upstream
-sudo mkinitramfs -o /boot/initramfs-linux-steam.img 5.10.228-steam-uvc   # the initramfs carries a copy too
+sudo mkinitramfs -o /boot/initramfs-linux-steam.img 6.1.115-steam-uvc    # the initramfs carries a copy too
 sync     # then power-cycle
 ```
 
@@ -214,43 +198,51 @@ and one of its start-up commands fails, so keep Debian's.
 Ethernet is recommended for a dart board, because three camera streams already put a heavy load on the Link's
 USB 2.0 bus.
 
-### Bookworm instead of bullseye
+### Bullseye instead of bookworm
 
-The same steamlink-debian release also has a Debian 12 image with kernel 6.1.115:
+The Debian 11 image from the same release, with kernel 5.10.228, also works. It was the first base this guide was
+tested on, and the only one option B (step 4) works with. Debian 11 is end of life, though: no more security
+updates, and its packages have moved to `archive.debian.org`.
 ```
-sha256  dc1db455557578d0d4cd175fe0cd4a3ad53217d9bc9b53d948184972dcba5aeb  steamlink-debian-bookworm-6.1.115.img.xz
+sha256  487de82e22d583b212bb8fd5215bc89671eb22ec43f16ff78c86806f4cc60b5b  steamlink-debian-bullseye-5.10.228.img.xz
 ```
-In the long run it's the better base: Debian 12 still gets security updates (long-term support until about mid-2028),
-while Debian 11 no longer does. It was tested on a Link with a full setup from a fresh stick: option A kernel, 5 GHz
-Wi-Fi, sign-in, calibration and play (see the status table).
 
 **Differences when you follow this guide with it:**
-- **Step 3:** skip the `archive.debian.org` switch, because the normal servers still work. **The DNS fix isn't
-  needed:** on bookworm, ifupdown hands `eth0` to the running `dhcpcd` instead of starting a second DHCP client, and
-  `/etc/resolv.conf` stayed intact across reboots and when the cable was pulled. Applying the fix anyway does no harm.
-- **Wi-Fi:** the driver loads by itself (`mlan0` is there at boot), so the `modprobe` / `modules-load.d` lines aren't
-  needed. The 5 GHz steps work unchanged (upstream regulatory database, `force_5ghz=1`), apart from the kernel
-  version in the `mkinitramfs` line.
-- **Step 4:** only option A works (the option B symbol list is for 5.10). Build with `-e KERNEL_VERSION=6.1.115`, and
-  in every command replace `5.10.228-steam-uvc` with `6.1.115-steam-uvc`, including the 5 GHz `mkinitramfs` line.
-  The image's `/lib` is a symlink to `/usr/lib`, which is why the install command uses `--keep-directory-symlink`.
-  The result has the webcam modules (6.1 adds `v4l2-async` and `v4l2-fwnode`) and the 5 GHz patch.
+- **Step 3, basic setup:** point apt at the archive before `apt-get update`:
+  ```sh
+  sudo tee /etc/apt/sources.list >/dev/null <<'EOF'
+  deb http://archive.debian.org/debian bullseye main non-free
+  deb http://archive.debian.org/debian-security bullseye-security main non-free
+  deb http://archive.debian.org/debian bullseye-updates main non-free
+  EOF
+  ```
+- **Step 3, fix DNS.** The bullseye image starts two DHCP clients for `eth0`: one from `/etc/network/interfaces`, and
+  the `dhcpcd` service, which already handles every interface. The extra one empties `/etc/resolv.conf` a minute or
+  two after boot, and then nothing that needs a hostname works (`apt`, Autodarts' server connection). Leave `eth0`
+  to the `dhcpcd` service:
+  ```sh
+  sudo sed -i -E 's/^(allow-hotplug eth0|auto eth0|iface eth0 inet dhcp)$/#\1/' /etc/network/interfaces
+  ```
+  It takes effect at the next boot; `cat /etc/resolv.conf` should then say "Generated by dhcpcd" and list your
+  router. (On bookworm, ifupdown hands `eth0` to the running `dhcpcd` instead, so the problem doesn't occur there.)
+- **Wi-Fi:** the driver isn't loaded at boot; `wifi-setup` or the `modprobe` lines take care of it.
+- **Step 4:** build with `-e KERNEL_VERSION=5.10.228`, and in every command replace `6.1.115-steam-uvc` with
+  `5.10.228-steam-uvc`, including the 5 GHz `mkinitramfs` line. Option B is possible as well.
 
-**Measured on the Link** (Autodarts 3.0.2, 3 x 1600x1200 at 30 fps, 5 GHz Wi-Fi only, about 6 minutes of play,
-sampled once per second):
+**Measured on the same Link** (Autodarts 3.0.2, 3 x 1600x1200 at 30 fps, 5 GHz Wi-Fi only, option A kernel, sampled
+once per second while playing):
 
-| | Bookworm 6.1.115-steam-uvc |
-|---|---|
-| Cameras | 30 fps each, never below 25 fps; one camera stall when detection first started, none while playing or after a reboot |
-| Detection | 62 of 62 darts that stuck, in 22 turns; every takeout recognised (2 bounce-outs aren't counted as a miss, as with any camera setup) |
-| Autodarts CPU | about 55 % while playing, max 72 % |
-| Kernel USB work (`kworker`) | about 13 % |
-| Memory | about 90 MB in use of 498 MB |
-| Calibration | about 2 s per camera on the first fit; restored from the previous fit after a reboot |
-| Cold boot on Wi-Fi only | detecting about 50 s after power-on |
+| | Bookworm 6.1.115-steam-uvc | Bullseye 5.10.228-steam-uvc |
+|---|---|---|
+| Cameras | 30 fps each, never below 25 fps | 30 fps each |
+| Detection | 62 of 62 darts that stuck, 22 turns | 27 of 27 darts, 9 turns |
+| Autodarts CPU while playing | about 55 %, max 72 % | about 70 %, max 82 % |
+| Kernel USB work (`kworker`) | about 13 % | about 15–20 % |
+| Memory in use (of 498 MB) | about 90 MB | about 70 MB |
+| Calibration, first fit | about 2 s per camera | about 1.6 s per camera |
 
-That is at least as good as bullseye. The sampling itself costs some CPU on the single core, so read small
-differences as noise.
+Bookworm is at least as good. The sampling itself costs some CPU on the single core, so read small differences
+as noise.
 
 ---
 
@@ -258,8 +250,8 @@ differences as noise.
 
 The kernel in the steamlink-debian image was built without media support, so no webcam shows up. There are two
 ways to add it. **Option A** rebuilds the kernel with webcam support, which is clean and easy to maintain.
-**Option B** adds modules to the unchanged kernel, which needs a workaround. The Link this guide was tested on
-used option B. Option A is the one recommended for new setups.
+**Option B** adds modules to the unchanged kernel, which needs a workaround and only exists for bullseye. The first
+tested Link used option B. Option A is the one recommended, and the only one for bookworm.
 
 ### Option A (recommended): rebuild the kernel with webcam support
 
@@ -268,12 +260,12 @@ the **same version, same config and same compiler** (Valve's SDK toolchain, gcc 
 own CI. The changes are the media options and one small Wi-Fi driver patch (an option that stays off unless you
 set it; see 5 GHz in step 3). Its steps:
 
-1. Download `linux-5.10.228.tar.xz` from kernel.org and check it against kernel.org's sha256 list.
+1. Download `linux-6.1.115.tar.xz` from kernel.org and check it against kernel.org's sha256 list.
 2. Download the image's kernel config from steamlink-debian (pinned to the commit of the `09-11-2024` release).
 3. Sparse-clone only the `toolchain/` folder of [Valve's steamlink-sdk](https://github.com/ValveSoftware/steamlink-sdk)
    (about 300 MB instead of 3 GB).
-4. Apply `kernel/mwifiex-force-5ghz.patch`, turn on media + UVC and build `zImage`, the device tree and the modules, with release name `5.10.228-steam-uvc`.
-5. Pack everything into `steamlink-kernel-5.10.228-steam-uvc.tar.gz`.
+4. Apply `kernel/mwifiex-force-5ghz.patch`, turn on media + UVC and build `zImage`, the device tree and the modules, with release name `6.1.115-steam-uvc`.
+5. Pack everything into `steamlink-kernel-6.1.115-steam-uvc.tar.gz`.
 
 #### Build (on a Linux PC)
 
@@ -284,47 +276,54 @@ docker run --rm -v "$PWD":/w -v "$PWD/../steamlink-autodarts/kernel":/s:ro -w /w
   debian:bookworm bash /s/build-steamlink-debian-uvc.sh                 # podman run works the same
 ```
 
-It takes about 2 minutes on a 16-thread PC and produces a tarball of about 5.5 MB:
+(For the bullseye image add `-e KERNEL_VERSION=5.10.228` after `-w /w`.)
+
+It takes about 2 minutes on a 16-thread PC and produces a tarball of about 6 MB:
 
 ```
 boot/zImage
 boot/berlin2cd-valve-steamlink.dtb
-boot/config-5.10.228-steam-uvc
-lib/modules/5.10.228-steam-uvc/...      all modules, including mc, videodev, videobuf2-*, uvcvideo
+boot/config-6.1.115-steam-uvc
+lib/modules/6.1.115-steam-uvc/...       all modules, including mc, videodev, videobuf2-*, v4l2-*, uvcvideo
 ```
 
 The config changes are exactly the media options plus what they pull in:
 
 ```
 CONFIG_MEDIA_SUPPORT=m           CONFIG_VIDEO_DEV=m            CONFIG_USB_VIDEO_CLASS=m
-CONFIG_MEDIA_SUPPORT_FILTER=y    CONFIG_VIDEO_V4L2=m           CONFIG_USB_VIDEO_CLASS_INPUT_EVDEV=y
-CONFIG_MEDIA_CAMERA_SUPPORT=y    CONFIG_VIDEO_V4L2_I2C=y       CONFIG_VIDEOBUF2_{CORE,V4L2,MEMOPS,VMALLOC}=m
-CONFIG_MEDIA_USB_SUPPORT=y       CONFIG_MEDIA_CONTROLLER=y     CONFIG_I2C_MUX=m
-CONFIG_MEDIA_SUBDRV_AUTOSELECT=y CONFIG_DMA_SHARED_BUFFER=y    CONFIG_FRAME_VECTOR=y
+CONFIG_MEDIA_SUPPORT_FILTER=y    CONFIG_VIDEO_V4L2_I2C=y       CONFIG_USB_VIDEO_CLASS_INPUT_EVDEV=y
+CONFIG_MEDIA_CAMERA_SUPPORT=y    CONFIG_VIDEO_V4L2_SUBDEV_API=y CONFIG_VIDEOBUF2_{CORE,V4L2,MEMOPS,VMALLOC}=m
+CONFIG_MEDIA_USB_SUPPORT=y       CONFIG_MEDIA_CONTROLLER=y     CONFIG_V4L2_{ASYNC,FWNODE}=m
+CONFIG_MEDIA_SUBDRV_AUTOSELECT=y CONFIG_DMA_SHARED_BUFFER=y    CONFIG_I2C_MUX=m
+CONFIG_VIDEO_CAMERA_SENSOR=y
 ```
 
+(On 5.10 the list differs slightly: `CONFIG_VIDEO_V4L2=m` and `CONFIG_FRAME_VECTOR=y` instead of the `V4L2_*`,
+`SUBDEV_API` and `CAMERA_SENSOR` lines.)
+
 What was checked: the release config comes out unchanged under `olddefconfig`, so the toolchain matches. The
-modules' vermagic is `5.10.228-steam-uvc preempt mod_unload ARMv7 p2v8`, which has the same format as the
+modules' vermagic is `6.1.115-steam-uvc preempt mod_unload ARMv7 p2v8`, which has the same format as the
 image's own kernel.
 
 #### Install (on the Link, while it still runs the image's kernel)
 
-The new kernel gets its own module folder (`-steam-uvc`), so the original `/lib/modules/5.10.228-steam` is
-left untouched.
+The new kernel gets its own module folder (`-steam-uvc`), so the original `/lib/modules/6.1.115-steam` is
+left untouched. The image's `/lib` is a symlink to `/usr/lib`, which is why the install command uses
+`--keep-directory-symlink`.
 
 ```sh
-scp steamlink-kernel-5.10.228-steam-uvc.tar.gz debian@<link-ip>:
+scp steamlink-kernel-6.1.115-steam-uvc.tar.gz debian@<link-ip>:
 ssh debian@<link-ip>
 
 sudo cp -a /boot /boot.stock                                   # rollback copy
-sudo tar xzf steamlink-kernel-5.10.228-steam-uvc.tar.gz -C / --keep-directory-symlink
-sudo depmod -a 5.10.228-steam-uvc
-sudo mkinitramfs -o /boot/initramfs-linux-steam.img 5.10.228-steam-uvc
+sudo tar xzf steamlink-kernel-6.1.115-steam-uvc.tar.gz -C / --keep-directory-symlink
+sudo depmod -a 6.1.115-steam-uvc
+sudo mkinitramfs -o /boot/initramfs-linux-steam.img 6.1.115-steam-uvc
 sync
 ```
 
 Then **power-cycle** the Link (`reboot` doesn't work). After it boots, `uname -r` should print
-`5.10.228-steam-uvc`. `uvcvideo` loads by itself when a camera is plugged in.
+`6.1.115-steam-uvc`. `uvcvideo` loads by itself when a camera is plugged in.
 
 The image's original initramfs holds only six early-boot modules (i2c, a voltage regulator, mmc). The root
 filesystem doesn't need any of them, because USB storage, the USB controller and ext4 are built into the kernel.
@@ -339,9 +338,10 @@ sudo cp $S/boot.stock/zImage $S/boot.stock/initramfs-linux-steam.img $S/boot.sto
 sync
 ```
 
-### Option B: modules for the unchanged kernel (what the first tested Link used)
+### Option B: modules for the unchanged kernel (bullseye only; what the first tested Link used)
 
-This keeps the image's own kernel and adds the webcam stack as out-of-tree modules under
+This only applies to the bullseye image (kernel 5.10.228); the symbol list below was worked out for that kernel.
+It keeps the image's own kernel and adds the webcam stack as out-of-tree modules under
 `/lib/modules/5.10.228-steam/extra/`. A line `uvcvideo` in a file under `/etc/modules-load.d/` loads it at boot.
 
 The catch is that the videobuf2 modules need kernel functions that are only built into the kernel when media
@@ -396,8 +396,8 @@ The installer puts files here:
 ~/.config/autodarts/                   config.toml, calibration.json, sign-in token, log
 ```
 
-The official `linux-armv7l` build runs on the Link as-is, with no patching. Debian 11's glibc 2.31 is newer than
-the 2.28 it needs. The current version for each platform is listed at
+The official `linux-armv7l` build runs on the Link as-is, with no patching. Debian 12's glibc 2.36 (bullseye: 2.31)
+is newer than the 2.28 it needs. The current version for each platform is listed at
 `https://releases.autodarts.com/headless/downloads/latest.stable.json`.
 
 ---
@@ -545,7 +545,8 @@ Usually the board's credentials are missing or were rejected. Look in the journa
 - `invalid or expired refresh token` → `stored session could not be refreshed — signing out`
 
 Run `ad` again, sign in, and claim the board. Calibration is cloud-only, so the board can't start without this.
-If you see `Could not reach the Autodarts server` instead, check DNS, the gateway and the clock (`timedatectl`).
+If you see `Could not reach the Autodarts server` instead, check DNS (on bullseye: the DNS fix in
+[Bullseye instead of bookworm](#bullseye-instead-of-bookworm)), the gateway and the clock (`timedatectl`).
 With no RTC, a Link that hasn't synced its clock yet fails TLS.
 
 ### No `/dev/video*`
